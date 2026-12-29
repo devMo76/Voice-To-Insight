@@ -80,7 +80,7 @@ A Business or Enterprise workspace owner can alternatively configure `NOTION_MCP
 
 ## Host a Notion demo
 
-The Docker image runs the main app with the Small Whisper model cached and honors the host's `PORT`. Create a Docker web service from this repository, use `/health` for the health check, and share the HTTPS URL with testers. Run one instance because the app's review drafts and saved-task lists are held in memory. [Render Docker web services](https://render.com/docs/docker)
+The Docker image caches Whisper Base to fit Render Free's 512 MB memory limit and honors the host's `PORT`. The local app defaults to Whisper Small. Transcription may take longer on Render Free, and Base may transcribe some recordings less accurately than Small. Create a Docker web service from this repository, use `/health` for the health check, and share the HTTPS URL with testers. Run one instance because the app's review drafts and saved-task lists are held in memory. [Render Docker web services](https://render.com/docs/docker)
 
 | Server setting | Value |
 | --- | --- |

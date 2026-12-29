@@ -10,8 +10,9 @@ RUN useradd --create-home --user-group --uid 10001 voiceapp \
     && mkdir -p /app/.model-cache \
     && chown voiceapp:voiceapp /app/.model-cache
 USER voiceapp
-RUN python -c "from faster_whisper.utils import download_model; download_model('small', cache_dir='/app/.model-cache')"
-ENV WHISPER_CPU_THREADS=1
+ARG WHISPER_MODEL=base
+ENV WHISPER_MODEL=${WHISPER_MODEL} WHISPER_CPU_THREADS=1
+RUN python -c "import os; from faster_whisper.utils import download_model; download_model(os.environ['WHISPER_MODEL'], cache_dir='/app/.model-cache')"
 
 COPY app.py notion_mcp.py ./
 COPY static/ ./static/
