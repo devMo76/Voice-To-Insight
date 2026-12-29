@@ -3,17 +3,12 @@ import logging
 import os
 import re
 import unicodedata
-from asyncio import Lock as AsyncLock
-from base64 import b64decode
-from binascii import Error as Base64Error
-from collections import OrderedDict
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC, date, datetime
 from functools import lru_cache
 from io import BytesIO
 from pathlib import Path
-from secrets import compare_digest, token_urlsafe
 from threading import Lock
 from typing import Annotated, Literal, TypeVar
 from uuid import UUID, uuid4
@@ -26,12 +21,12 @@ from anthropic import (
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from faster_whisper import WhisperModel
 from pydantic import BaseModel, ConfigDict, StringConstraints, ValidationError
 
-from notion_mcp import NotionAPICalendar, NotionCalendar, NotionError, calendar_connection
+from notion_mcp import NotionCalendar, NotionError
 
 ROOT = Path(__file__).resolve().parent
 load_dotenv(ROOT / '.env')
@@ -96,13 +91,6 @@ class TaskApproval(StrictOutput):
     due_at: str | None
 
 
-class NoteSession:
-    def __init__(self):
-        self.tasks: list[SavedTask] = []
-        self.reviews: dict[str, TaskReview] = {}
-        self.requests = (None, 0)
-
-
 CLASSIFY = """Classify the main intent of this voice note or typed note.
 task: an action the speaker wants to do, remember, or assign.
 content: a request for a social post or caption, or a social post idea.
@@ -132,13 +120,8 @@ LANGUAGE_INSTRUCTIONS = {
 async def lifespan(app: FastAPI):
     app.state.tasks = []
     app.state.reviews = {}
-    app.state.demo_sessions = OrderedDict()
-    app.state.demo_password = os.getenv('DEMO_PASSWORD', '')
-    app.state.demo_mode = os.getenv('DEMO_MODE') == '1' or bool(app.state.demo_password)
-    app.state.demo_requests = (None, 0)
-    app.state.demo_limit = int(os.getenv('DEMO_DAILY_LIMIT', '30'))
-    app.state.demo_slot = AsyncLock()
-    app.state.notion = calendar_connection()
+    database = os.getenv('NOTION_DATABASE_LINK', '').strip()
+    app.state.notion = NotionCalendar(database) if database else None
     key = os.getenv('ANTHROPIC_API_KEY', '').strip()
     app.state.claude = AsyncAnthropic(api_key=key, timeout=90.0, max_retries=1) if key else None
     try:
@@ -152,80 +135,6 @@ app = FastAPI(title='Voice-to-Insight', lifespan=lifespan)
 app.mount('/static', StaticFiles(directory=ROOT / 'static'), name='static')
 
 
-@app.get('/health', include_in_schema=False)
-async def health():
-    return {'status': 'ok'}
-
-
-@app.middleware('http')
-async def protect_demo(request: Request, call_next):
-    state = request.app.state
-    if not state.demo_mode or request.url.path == '/health':
-        return await call_next(request)
-
-    if state.demo_password:
-        scheme, _, encoded = request.headers.get('authorization', '').partition(' ')
-        try:
-            credentials = b64decode(encoded, validate=True) if scheme.lower() == 'basic' else b''
-        except Base64Error:
-            credentials = b''
-        if not compare_digest(credentials, ('tester:' + state.demo_password).encode()):
-            return JSONResponse(
-                {'detail': 'Demo login required.'}, status_code=401,
-                headers={'WWW-Authenticate': 'Basic realm="Voice-to-Insight demo", charset="UTF-8"'},
-            )
-
-    if request.method in ('POST', 'DELETE') and request.headers.get('sec-fetch-site') == 'cross-site':
-        return JSONResponse({'detail': 'Open the demo directly to submit a note.'}, status_code=403)
-
-    if request.url.path != '/' and not request.url.path.startswith('/api/'):
-        return await call_next(request)
-
-    sessions = state.demo_sessions
-    session_id = request.cookies.get('voice_demo')
-    is_new_session = session_id not in sessions
-    if is_new_session:
-        session_id = token_urlsafe(32)
-        sessions[session_id] = NoteSession()
-        if len(sessions) > 256:
-            sessions.popitem(last=False)
-    else:
-        sessions.move_to_end(session_id)
-    request.state.notes = sessions[session_id]
-    response = await call_next(request)
-    response.headers['Cache-Control'] = 'no-store'
-    if is_new_session:
-        response.set_cookie('voice_demo', session_id, secure=True, httponly=True, samesite='lax')
-    return response
-
-
-def note_session(request: Request):
-    return getattr(request.state, 'notes', request.app.state)
-
-
-async def demo_process(request: Request, events: AsyncIterator[str]) -> AsyncIterator[str]:
-    """Bound work on the demo's shared CPU and API key."""
-    state = request.app.state
-    if state.demo_slot.locked():
-        yield event('transcription', 'error', message='The demo is processing another note. Try again in a moment.')
-        return
-
-    async with state.demo_slot:
-        today = datetime.now(UTC).date()
-        session = note_session(request)
-        global_day, global_count = state.demo_requests
-        session_day, session_count = session.requests
-        global_count = global_count if global_day == today else 0
-        session_count = session_count if session_day == today else 0
-        if global_count >= state.demo_limit or session_count >= 5:
-            yield event('transcription', 'error', message='The demo has reached its daily limit. Try again tomorrow.')
-            return
-        state.demo_requests = (today, global_count + 1)
-        session.requests = (today, session_count + 1)
-        async for update in events:
-            yield update
-
-
 @app.get('/', include_in_schema=False)
 async def index():
     return FileResponse(ROOT / 'static' / 'index.html')
@@ -233,7 +142,7 @@ async def index():
 
 @app.get('/api/tasks')
 async def list_tasks(request: Request) -> list[SavedTask]:
-    return list(reversed(note_session(request).tasks))
+    return list(reversed(request.app.state.tasks))
 
 
 async def structured_output(
@@ -254,11 +163,7 @@ async def structured_output(
 
 @lru_cache(maxsize=2)
 def load_whisper_model(model_name: str) -> WhisperModel:
-    return WhisperModel(
-        model_name, device='cpu', compute_type='int8',
-        cpu_threads=int(os.getenv('WHISPER_CPU_THREADS', '0')),
-        download_root=str(WHISPER_CACHE),
-    )
+    return WhisperModel(model_name, device='cpu', compute_type='int8', download_root=str(WHISPER_CACHE))
 
 
 class UnreadableTranscript(ValueError):
@@ -338,7 +243,7 @@ async def publish_task(tasks, notion, task_id, title, due, language) -> SavedTas
 
 @app.post('/api/task-reviews/{review_id}/approve')
 async def approve_task(review_id: UUID, approval: TaskApproval, request: Request) -> SavedTask:
-    state = note_session(request)
+    state = request.app.state
     task_id = str(review_id)
     existing = next((task for task in state.tasks if task.id == task_id), None)
     if existing is not None:
@@ -350,12 +255,12 @@ async def approve_task(review_id: UUID, approval: TaskApproval, request: Request
     if approval.due_at is not None and due is None:
         raise HTTPException(422, 'Enter a valid date and time, or clear the schedule.')
     del state.reviews[task_id]
-    return await publish_task(state.tasks, request.app.state.notion, task_id, approval.title, due, review.language)
+    return await publish_task(state.tasks, state.notion, task_id, approval.title, due, review.language)
 
 
 @app.delete('/api/task-reviews/{review_id}', status_code=204)
 async def discard_task(review_id: UUID, request: Request):
-    note_session(request).reviews.pop(str(review_id), None)
+    request.app.state.reviews.pop(str(review_id), None)
 
 
 async def process_note(
@@ -366,7 +271,7 @@ async def process_note(
     platform: Platform,
     reviews: dict[str, TaskReview],
     speech_language: Language,
-    notion: NotionCalendar | NotionAPICalendar | None = None,
+    notion: NotionCalendar | None = None,
 ) -> AsyncIterator[str]:
     stage = 'transcription'
     try:
@@ -485,11 +390,9 @@ async def process(
     client = request.app.state.claude
     if client is None:
         raise HTTPException(503, 'Set ANTHROPIC_API_KEY in .env and restart the server.')
-    state = note_session(request)
-    events = process_note(client, state.tasks, note, recording, platform,
-                          state.reviews, speech_language, request.app.state.notion)
     return StreamingResponse(
-        demo_process(request, events) if request.app.state.demo_mode else events,
+        process_note(client, request.app.state.tasks, note, recording, platform,
+                     request.app.state.reviews, speech_language, request.app.state.notion),
         media_type='application/x-ndjson',
         headers={'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no'},
     )

@@ -78,26 +78,6 @@ Open [the transcription test](http://127.0.0.1:8002/), record or upload a clip, 
 
 A Business or Enterprise workspace owner can alternatively configure `NOTION_MCP_TOKEN`. The connection check reads the target without creating a task.
 
-## Host a Notion demo
-
-The Docker image caches Whisper Base to fit Render Free's 512 MB memory limit and honors the host's `PORT`. The local app defaults to Whisper Small. Transcription may take longer on Render Free, and Base may transcribe some recordings less accurately than Small. Create a Docker web service from this repository, use `/health` for the health check, and share the HTTPS URL with testers. Run one instance because the app's review drafts and saved-task lists are held in memory. [Render Docker web services](https://render.com/docs/docker)
-
-| Server setting | Value |
-| --- | --- |
-| `ANTHROPIC_API_KEY` | Your Claude key, stored as a service secret |
-| `DEMO_MODE` | `1` isolates saved tasks and review drafts per browser. The Docker image enables it by default. |
-| `DEMO_PASSWORD` | A strong shared password for an invited demo. The browser login username is `tester`. |
-| `DEMO_DAILY_LIMIT` | Total notes processed per UTC day on the running demo instance. The default is 30, with a maximum of five per browser. These counters reset on restart. |
-| `NOTION_API_TOKEN` | An internal integration secret with access to the demo calendar |
-| `NOTION_DATA_SOURCE_ID` | The ID of the demo calendar's data source |
-| `NOTION_TEMPLATE_NAME` or `NOTION_TEMPLATE_LINK` | The template in the demo database |
-
-With the API token, use `NOTION_TEMPLATE_LINK` for a specific template. Run `python notion_mcp.py` with the same Notion settings to verify access and the date and title fields without creating a task. [Notion API quickstart](https://developers.notion.com/guides/notion-api/quick-start)
-
-For MCP, leave `NOTION_API_TOKEN` unset, set `NOTION_DATABASE_LINK`, and use `NOTION_MCP_TOKEN` if your workspace can issue one. An MCP OAuth connection needs a private writable directory across deployments. Set `NOTION_OAUTH_DIR` to that directory and provision its credentials through a secure channel. Notion rotates refresh tokens. [Notion MCP authorization](https://developers.notion.com/guides/mcp/get-started-with-mcp)
-
-At the HTTPS URL, submit a sample task with a unique title and verify it appears in the demo database. Visitors only need a Notion account if your database's sharing settings require one to open an entry. Share the database for viewing only if it contains demo content you intend testers to see.
-
 ## How it works
 
 ![Animated workflow showing Capture, Transcribe, Classify, and Deliver](docs/media/workflow.gif)
