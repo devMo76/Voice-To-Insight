@@ -1,8 +1,8 @@
 # Voice-to-Insight
 
-**Turn an Arabic, English, or mixed-language note into a task, a social caption, or a summary.**
+**Turn an English or Arabic note into a task, a social caption, or a summary.**
 
-Record in your browser or type a note. Watch the app show the transcript, classify your intent, and deliver the result. Tasks can go straight to your Notion calendar, with a review step when the title or schedule needs clarification.
+Record in your browser or type a note, then choose English or Arabic for that note. The app shows the transcript, classifies your intent, and delivers the result in the selected language. Tasks can go straight to your Notion calendar, with a review step when the title or schedule needs clarification.
 
 ![Animated workflow showing Capture, Transcribe, Classify, and Deliver](docs/media/workflow.gif)
 
@@ -25,7 +25,7 @@ Record in your browser or type a note. Watch the app show the transcript, classi
 | --- | --- |
 | «ذكّرني أن أرسل العرض للعميل يوم الخميس.» | A clean task title and a due date. If Notion is configured, clear tasks sync automatically. Ambiguous tasks wait for confirmation. |
 | “Write a LinkedIn caption about a lesson I learned from launching our first product.” | A caption for Instagram or LinkedIn. Choose the platform or leave it on Auto-detect. |
-| «لخّص اجتماعنا: the launch moved to Monday، وفريق التصميم سيجهز النسخة النهائية.» | A short overview and key points in the language of the note. |
+| «لخّص اجتماعنا. انتقل موعد الإطلاق إلى يوم الاثنين، وسيجهز فريق التصميم النسخة النهائية.» | A short overview and key points in the selected language. |
 
 The interface supports right-to-left text, recording playback, and a microphone-reactive waveform. The saved-task list lasts for the current server session. Entries already written to Notion remain in Notion.
 
@@ -50,6 +50,16 @@ Set `ANTHROPIC_API_KEY` in `.env`, then start the server.
 Open [Voice-to-Insight on localhost](http://127.0.0.1:8001/). On macOS or Linux, use `.venv/bin/python` and copy the configuration with `cp .env.example .env`.
 
 Recording requires localhost or HTTPS. Recordings are limited to five minutes and 25 MB. Typed notes accept up to 12,000 characters. Use one server worker so requests share the same in-memory task list.
+
+## Compare transcription models
+
+Run the local test page separately from the main app.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn transcription_lab:app --host 127.0.0.1 --port 8002
+```
+
+Open [the transcription test](http://127.0.0.1:8002/), record or upload a clip, and select its language. Whisper Small and Turbo process the same audio and show their transcripts, model load times, and transcription times. Enter the words you said to see how many word edits each result needs. Formatting differences such as “four” versus “4” can count as edits. The first Turbo run downloads the model if it isn’t cached. The test runs locally and makes no requests to Claude or Notion.
 
 ## Connect a Notion calendar
 

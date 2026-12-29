@@ -7,8 +7,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/static/style.css?v=notion-links">
-  <script src="/static/app.js?v=notion-links" defer></script>
+  <link rel="stylesheet" href="/static/style.css?v=transcript-check">
+  <script src="/static/app.js?v=distinct-languages" defer></script>
 </head>
 <body>
   <header class="shell brand">
@@ -18,7 +18,7 @@
   <main class="shell dashboard">
     <section class="capture composer" aria-labelledby="input-heading">
         <h1 id="input-heading">Capture a note.</h1>
-        <p class="capture-languages">English, <bdi lang="ar">العربية</bdi>, or both</p>
+        <p class="capture-languages">English or <bdi lang="ar">العربية</bdi></p>
         <div class="modes" role="group" aria-label="Input method">
           <button type="button" id="voice-mode" aria-pressed="true" aria-controls="voice-panel">Voice note</button>
           <button type="button" id="text-mode" aria-pressed="false" aria-controls="text-panel">Text note</button>
@@ -29,7 +29,16 @@
             <div class="wave" id="wave" aria-hidden="true"></div>
             <button id="record" class="record" type="button"><span aria-hidden="true"></span><strong>Start recording</strong></button>
             <p id="record-status" aria-live="polite">Microphone access is required.</p>
-            <audio id="preview" controls hidden aria-label="Recording preview"></audio>
+            <audio id="preview" preload="metadata" hidden></audio>
+            <div id="preview-player" class="preview-player" role="group" aria-label="Recording preview" hidden>
+              <button id="preview-play" class="preview-play" type="button" aria-label="Play recording" aria-controls="preview"></button>
+              <span id="preview-time" class="preview-time">0:00</span>
+              <input id="preview-seek" type="range" min="0" max="0" value="0" step="0.01" aria-label="Playback position">
+              <label class="preview-volume" for="preview-volume">
+                Volume
+                <input id="preview-volume" type="range" min="0" max="1" value="1" step="0.05">
+              </label>
+            </div>
           </div>
 
           <div id="text-panel" class="input-area" hidden>
@@ -38,6 +47,14 @@
           </div>
 
           <div class="form-footer">
+            <div>
+              <label for="speech-language">Note language</label>
+              <select id="speech-language" name="speech_language" required>
+                <option value="" disabled selected>Choose language</option>
+                <option value="en">English</option>
+                <option value="ar" lang="ar">العربية</option>
+              </select>
+            </div>
             <div class="platform-field">
               <label for="platform">Caption platform</label>
               <select id="platform" name="platform">

@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transcription test · Voice-to-Insight</title>
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/transcription-lab.js?v=distinct-languages" defer></script>
+  <style>
+    .lab { display: grid; gap: 24px; padding-block: 48px; }
+    .lab h1 { font-size: clamp(2.25rem, 5vw, 4rem); }
+    .lab .intro, .lab-status { color: var(--muted); }
+    .lab-form { display: grid; gap: 16px; margin: 0; padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+    .lab-form .primary { justify-self: start; }
+    .lab-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 16px 24px; }
+    .lab-fields input { max-width: 100%; }
+    .lab-form textarea { min-height: 80px; }
+    .lab-form audio { display: block; width: min(100%, 352px); height: 40px; }
+    .lab-results { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+    .lab-result { min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
+    .lab-result .payload { margin-top: 8px; white-space: pre-wrap; overflow-wrap: anywhere; text-align: start; }
+    .lab-result .payload[dir="auto"] { unicode-bidi: plaintext; }
+    .lab-status { margin-top: 8px; }
+    @media (max-width: 720px) {
+      .lab-results { grid-template-columns: 1fr; gap: 16px; }
+      .lab { padding-block: 32px; }
+      .lab-form { padding: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="shell brand">Voice-to-Insight</header>
+  <main class="shell lab">
+    <h1>Transcription test</h1>
+    <p class="intro">Compare Whisper Small and Turbo on the same recording. Both models run locally.</p>
+    <form id="compare-form" class="lab-form">
+      <div class="lab-fields">
+        <div>
+          <label for="audio-file">Audio file</label>
+          <input id="audio-file" type="file" accept="audio/*,.webm,.mp4,.m4a">
+        </div>
+        <button id="record-test" type="button" class="record">Record a clip</button>
+        <div>
+          <label for="test-language">Speech language</label>
+          <select id="test-language" name="speech_language" required>
+            <option value="" disabled selected>Choose language</option>
+            <option value="en">English</option>
+            <option value="ar" lang="ar">العربية</option>
+          </select>
+        </div>
+      </div>
+      <audio id="test-preview" controls hidden aria-label="Clip preview"></audio>
+      <div>
+        <label for="reference">What you said (optional)</label>
+        <textarea id="reference" name="reference" maxlength="2000" dir="auto" placeholder="Enter the original words to get a word error score."></textarea>
+      </div>
+      <button id="compare" class="primary" type="submit" disabled>Compare models</button>
+      <p id="test-error" class="error" role="alert" hidden></p>
+    </form>
+    <section class="lab-results" aria-label="Comparison results">
+      <article class="lab-result" id="small">
+        <h2>Whisper Small</h2>
+        <p class="lab-status" role="status">Waiting for a clip</p>
+        <p class="payload" dir="auto" hidden></p>
+      </article>
+      <article class="lab-result" id="turbo">
+        <h2>Whisper Turbo</h2>
+        <p class="lab-status" role="status">Waiting for a clip</p>
+        <p class="payload" dir="auto" hidden></p>
+      </article>
+    </section>
+  </main>
+</body>
+</html>

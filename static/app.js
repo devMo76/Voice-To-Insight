@@ -3,6 +3,11 @@ const form = byId('note-form');
 const note = byId('note');
 const record = byId('record');
 const preview = byId('preview');
+const previewPlayer = byId('preview-player');
+const previewPlay = byId('preview-play');
+const previewSeek = byId('preview-seek');
+const previewVolume = byId('preview-volume');
+const noteLanguage = byId('speech-language');
 const steps = [...byId('steps').children];
 const modes = ['voice', 'text'];
 const audioLimit = 25_000_000;
@@ -21,6 +26,7 @@ let mode = 'voice';
 let recorder = null;
 let recording = null;
 let previewUrl = null;
+let previewLength = 0;
 let capturing = false;
 let startingMic = false;
 let processing = false;
@@ -39,9 +45,10 @@ function refreshControls() {
   }
   record.disabled = startingMic || processing || reviewPending;
   note.disabled = processing || reviewPending;
+  noteLanguage.disabled = locked;
   byId('platform').disabled = processing || reviewPending;
   const hasNote = mode === 'text' ? Boolean(note.value.trim()) : Boolean(recording);
-  byId('process').disabled = locked || !hasNote;
+  byId('process').disabled = locked || !hasNote || !noteLanguage.value;
 }
 
 function showError(message = '') {
@@ -62,20 +69,65 @@ for (const name of modes) {
   });
 }
 note.addEventListener('input', refreshControls);
+noteLanguage.addEventListener('change', refreshControls);
 
 function resetPreview() {
   preview.pause();
   preview.removeAttribute('src');
-  preview.hidden = true;
+  preview.load();
+  previewPlayer.hidden = true;
   if (previewUrl) URL.revokeObjectURL(previewUrl);
   previewUrl = null;
+  previewLength = 0;
   recording = null;
+  updatePreview();
 }
 
 function formatTime(milliseconds) {
   const seconds = Math.floor(milliseconds / 1000);
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 }
+
+function updatePreview() {
+  const duration = Number.isFinite(preview.duration) ? preview.duration : previewLength;
+  const elapsed = preview.currentTime;
+  const position = formatTime(elapsed * 1000);
+  const total = formatTime(duration * 1000);
+  byId('preview-time').textContent = position;
+  previewSeek.max = duration;
+  previewSeek.value = Math.min(elapsed, duration);
+  previewSeek.disabled = duration <= 0 || !preview.seekable.length;
+  previewSeek.setAttribute('aria-valuetext', position + ' of ' + total);
+  previewSeek.style.setProperty('--progress', (duration ? Math.min(100, elapsed / duration * 100) : 0) + '%');
+  previewPlay.classList.toggle('is-playing', !preview.paused);
+  previewPlay.setAttribute('aria-label', preview.paused ? 'Play recording' : 'Pause recording');
+}
+
+for (const event of ['loadedmetadata', 'durationchange', 'canplay', 'progress', 'timeupdate', 'play', 'pause', 'ended', 'seeked']) {
+  preview.addEventListener(event, updatePreview);
+}
+preview.addEventListener('error', () => {
+  if (!previewPlayer.hidden) showError('Unable to play this recording.');
+});
+previewPlay.addEventListener('click', async () => {
+  if (!preview.paused) {
+    preview.pause();
+    return;
+  }
+  const source = previewUrl;
+  try {
+    await preview.play();
+  } catch (error) {
+    if (previewUrl === source && error.name !== 'AbortError') showError('Unable to play this recording.');
+  }
+});
+previewSeek.addEventListener('input', () => {
+  preview.currentTime = previewSeek.valueAsNumber;
+  updatePreview();
+});
+previewVolume.addEventListener('input', () => {
+  preview.volume = previewVolume.valueAsNumber;
+});
 
 function stopRecording() {
   if (recorder?.state === 'recording') recorder.stop();
@@ -167,8 +219,10 @@ function setupRecorder(stream) {
       if (fileExt) {
         recording = new File(chunks, `note.${fileExt}`, { type });
         previewUrl = URL.createObjectURL(recording);
+        previewLength = (performance.now() - started) / 1000;
         preview.src = previewUrl;
-        preview.hidden = false;
+        previewPlayer.hidden = false;
+        updatePreview();
         caption.textContent = 'Record again';
         status.textContent = `Recording ready · ${formatTime(performance.now() - started)}`;
       } else {
@@ -229,7 +283,7 @@ function addText(parent, tag, text, language) {
   const element = document.createElement(tag);
   element.textContent = text;
   element.dir = 'auto';
-  if (language && language !== 'mixed') element.lang = language;
+  if (language) element.lang = language;
   parent.append(element);
   return element;
 }
