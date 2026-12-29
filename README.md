@@ -4,19 +4,24 @@
 
 Record in your browser or type a note, then choose English or Arabic for that note. The app shows the transcript, classifies your intent, and delivers the result in the selected language. Tasks can go straight to your Notion calendar, with a review step when the title or schedule needs clarification.
 
-![Animated workflow showing Capture, Transcribe, Classify, and Deliver](docs/media/workflow.gif)
-
 ## See it in action
 
-![Voice-to-Insight with an Arabic transcript, classification JSON, and a saved task](docs/media/voice-to-insight.png)
+![Voice-to-Insight dashboard with recording controls, a language selector, and saved English and Arabic tasks](docs/media/voice-to-insight.png)
 
 <details>
-<summary>See the Notion calendar and a saved task</summary>
+<summary>Review a task before saving</summary>
 
-![Notion calendar with tasks created by Voice-to-Insight](docs/media/notion-calendar.png)
+When a note gives two possible dates, Voice-to-Insight asks you to confirm the schedule.
 
-![An Arabic task in Notion with its scheduled date and time](docs/media/notion-task.png)
+![Voice-to-Insight showing an English transcript and an editable task draft with conflicting dates](docs/media/task-review.png)
+</details>
 
+<details>
+<summary>Open a saved task in Notion</summary>
+
+The saved task opens in the connected Notion database with its title and scheduled time.
+
+![The Go to camp task in Notion with its scheduled date and time](docs/media/notion-task.png)
 </details>
 
 ## What you can do
@@ -74,6 +79,8 @@ Open [the transcription test](http://127.0.0.1:8002/), record or upload a clip, 
 A Business or Enterprise workspace owner can alternatively configure `NOTION_MCP_TOKEN`. The connection check reads the target without creating a task.
 
 ## How it works
+
+![Animated workflow showing Capture, Transcribe, Classify, and Deliver](docs/media/workflow.gif)
 
 - **Faster Whisper** transcribes audio locally. The multilingual `small` model is downloaded into `.model-cache/` the first time it is needed. [Faster Whisper](https://github.com/SYSTRAN/faster-whisper)
 - **Claude** receives the typed note or the local transcript and returns structured classification and results. Change the default `claude-haiku-5-5` with `ANTHROPIC_MODEL`. [Claude Structured Outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
