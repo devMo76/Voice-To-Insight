@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 import os
 import re
 import webbrowser
@@ -22,8 +23,8 @@ from mcp.shared.auth import OAuthClientInformationFull, OAuthClientMetadata, OAu
 ROOT = Path(__file__).resolve().parent
 SERVER = 'https://mcp.notion.com/mcp'
 CALLBACK = 'http://127.0.0.1:8766/callback'
-OAUTH_CACHE = ROOT / '.notion-oauth'
 NOTION_ID = r'[0-9a-fA-F]{8}(?:-?[0-9a-fA-F]{4}){3}-?[0-9a-fA-F]{12}'
+logger = logging.getLogger(__name__)
 
 
 class NotionError(Exception):
@@ -40,18 +41,26 @@ def notion_id(reference):
 
 
 class OAuthStorage:
+    @property
+    def directory(self):
+        configured = os.getenv('NOTION_OAUTH_DIR')
+        return Path(configured) if configured else ROOT / '.notion-oauth'
+
+    def modified_at(self, filename):
+        return (self.directory / filename).stat().st_mtime
+
     def read(self, filename, model):
         try:
-            return model.model_validate_json((OAUTH_CACHE / filename).read_text(encoding='utf-8'))
+            return model.model_validate_json((self.directory / filename).read_text(encoding='utf-8'))
         except FileNotFoundError:
             return None
 
     def save(self, filename, model):
-        OAUTH_CACHE.mkdir(mode=0o700, exist_ok=True)
-        temporary = OAUTH_CACHE / f'{filename}.tmp'
+        self.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+        temporary = self.directory / f'{filename}.tmp'
         with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), 'w', encoding='utf-8') as file:
             file.write(model.model_dump_json())
-        temporary.replace(OAUTH_CACHE / filename)
+        temporary.replace(self.directory / filename)
 
     async def get_tokens(self):
         return self.read('tokens.json', OAuthToken)
@@ -97,7 +106,7 @@ async def session(redirect=require_authorization, callback=None):
         )
         if stored and stored.expires_in:
             # The SDK initializes expiry for new tokens but does not restore it on load.
-            auth.context.token_expiry_time = (OAUTH_CACHE / 'tokens.json').stat().st_mtime + stored.expires_in
+            auth.context.token_expiry_time = storage.modified_at('tokens.json') + stored.expires_in
     async with httpx.AsyncClient(headers=headers, auth=auth, timeout=30) as http:
         async with streamable_http_client(SERVER, http_client=http) as (read, write, _):
             async with ClientSession(read, write, read_timeout_seconds=timedelta(seconds=30 if callback is None else 300)) as client:
@@ -190,6 +199,68 @@ class NotionCalendar:
             return 'https://www.notion.so/' + notion_id(pages[0]['id']).replace('-', '')
 
 
+class NotionAPICalendar:
+    """Use an internal integration scoped to the hosted demo data source."""
+
+    def __init__(self, token):
+        self.headers = {'Authorization': f'Bearer {token}', 'Notion-Version': '2026-12-01'}
+        self.source = notion_id(os.getenv('NOTION_DATA_SOURCE_ID', '').strip())
+        template = os.getenv('NOTION_TEMPLATE_LINK', '').strip()
+        self.template = notion_id(template) if template else None
+
+    def client(self):
+        return httpx.AsyncClient(base_url='https://api.notion.com/v1/', headers=self.headers, timeout=30)
+
+    @staticmethod
+    def checked(response):
+        if response.status_code == 401:
+            raise NotionError('Notion rejected the integration key. Check the server secret.')
+        if response.status_code in (403, 404):
+            raise NotionError('The Notion integration needs access to the demo calendar and its data source.')
+        if response.is_error:
+            logger.warning('Notion API returned HTTP %s', response.status_code)
+            raise NotionError('Notion could not save the task. Check the demo calendar properties and template.')
+        return response.json()
+
+    async def verify(self):
+        async with self.client() as client:
+            source = self.checked(await client.get(f'data_sources/{self.source}'))
+            properties = source.get('properties', {})
+            for name, kind in ((os.getenv('NOTION_TITLE_PROPERTY') or 'Name', 'title'),
+                               (os.getenv('NOTION_DATE_PROPERTY') or 'Date', 'date')):
+                if properties.get(name, {}).get('type') != kind:
+                    raise NotionError(f'The demo calendar needs a {kind} property named {name}.')
+            if self.template:
+                response = await client.get(f'data_sources/{self.source}/templates')
+                listing = self.checked(response)
+                if not any(notion_id(item['id']) == self.template for item in listing.get('templates', [])):
+                    raise NotionError('The selected Notion template was not found in the demo calendar.')
+
+    async def create(self, task, due):
+        properties = {os.getenv('NOTION_TITLE_PROPERTY') or 'Name': {'title': [{'text': {'content': task}}]}}
+        if due is not None:
+            properties[os.getenv('NOTION_DATE_PROPERTY') or 'Date'] = {'date': {'start': due.isoformat()}}
+        body = {'parent': {'type': 'data_source_id', 'data_source_id': self.source}, 'properties': properties}
+        if self.template:
+            body['template'] = {'type': 'template_id', 'template_id': self.template}
+        try:
+            async with self.client() as client:
+                page = self.checked(await client.post('pages', json=body))
+        except (httpx.TransportError, ValueError) as error:
+            raise NotionError('Notion did not confirm creation. Check the demo calendar before submitting again.') from error
+        if not page.get('id'):
+            raise NotionError('Notion did not return a page ID. Check the demo calendar before submitting again.')
+        return 'https://www.notion.so/' + notion_id(page['id']).replace('-', '')
+
+
+def calendar_connection():
+    api_token = os.getenv('NOTION_API_TOKEN', '').strip()
+    if api_token:
+        return NotionAPICalendar(api_token)
+    database = os.getenv('NOTION_DATABASE_LINK', '').strip()
+    return NotionCalendar(database) if database else None
+
+
 async def authorize():
     loop = asyncio.get_running_loop()
     response = loop.create_future()
@@ -240,7 +311,11 @@ async def authorize():
 if __name__ == '__main__':
     load_dotenv(ROOT / '.env')
     try:
-        asyncio.run(authorize())
+        if os.getenv('NOTION_API_TOKEN', '').strip():
+            asyncio.run(calendar_connection().verify())
+            print('Connected to the Notion API. No task entry was created.')
+        else:
+            asyncio.run(authorize())
     except Exception as error:
         while isinstance(error, BaseExceptionGroup) and len(error.exceptions) == 1:
             error = error.exceptions[0]
