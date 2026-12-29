@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Voice-to-Insight</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/style.css?v=notion-links">
+  <script src="/static/app.js?v=notion-links" defer></script>
+</head>
+<body>
+  <header class="shell brand">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    Voice-to-Insight
+  </header>
+  <main class="shell dashboard">
+    <section class="capture composer" aria-labelledby="input-heading">
+        <h1 id="input-heading">Capture a note.</h1>
+        <p class="capture-languages">English, <bdi lang="ar">العربية</bdi>, or both</p>
+        <div class="modes" role="group" aria-label="Input method">
+          <button type="button" id="voice-mode" aria-pressed="true" aria-controls="voice-panel">Voice note</button>
+          <button type="button" id="text-mode" aria-pressed="false" aria-controls="text-panel">Text note</button>
+        </div>
+
+        <form id="note-form">
+          <div id="voice-panel" class="input-area voice-area">
+            <div class="wave" id="wave" aria-hidden="true"></div>
+            <button id="record" class="record" type="button"><span aria-hidden="true"></span><strong>Start recording</strong></button>
+            <p id="record-status" aria-live="polite">Microphone access is required.</p>
+            <audio id="preview" controls hidden aria-label="Recording preview"></audio>
+          </div>
+
+          <div id="text-panel" class="input-area" hidden>
+            <label for="note">Your note</label>
+            <textarea id="note" maxlength="12000" dir="auto" placeholder="Type a task, a caption idea, or notes to summarize…"></textarea>
+          </div>
+
+          <div class="form-footer">
+            <div class="platform-field">
+              <label for="platform">Caption platform</label>
+              <select id="platform" name="platform">
+                <option value="auto">Auto-detect</option>
+                <option value="instagram">Instagram</option>
+                <option value="linkedin">LinkedIn</option>
+              </select>
+            </div>
+            <button class="primary" id="process" type="submit" disabled>Process note <span aria-hidden="true">↗</span></button>
+          </div>
+          <p id="error" class="error" role="alert" hidden></p>
+        </form>
+    </section>
+
+    <div class="workspace">
+      <section class="pipeline" aria-labelledby="pipeline-heading">
+        <h2 id="pipeline-heading">Processing</h2>
+        <p id="pipeline-status" class="visually-hidden" role="status"></p>
+        <ol id="steps">
+          <li data-stage="transcription">
+            <span class="step-dot" aria-hidden="true"></span>
+            <div class="step-body"><div class="step-heading"><h3>Transcript</h3><span class="status">Waiting</span></div>
+              <p class="payload" dir="auto" hidden></p>
+            </div>
+          </li>
+          <li data-stage="classification">
+            <span class="step-dot" aria-hidden="true"></span>
+            <div class="step-body"><div class="step-heading"><h3>Classification</h3><span class="status">Waiting</span></div>
+              <pre class="payload" dir="ltr" hidden></pre>
+            </div>
+          </li>
+          <li data-stage="action">
+            <span class="step-dot" aria-hidden="true"></span>
+            <div class="step-body"><div class="step-heading"><h3>Result</h3><span class="status">Waiting</span></div>
+              <div class="payload" hidden></div>
+            </div>
+          </li>
+        </ol>
+      </section>
+      <section class="tasks" aria-labelledby="tasks-heading">
+        <h2 id="tasks-heading">Saved tasks <span id="task-count" class="count">0</span></h2>
+        <p id="task-empty">No tasks saved in this session.</p>
+        <ol id="task-list" dir="ltr"></ol>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

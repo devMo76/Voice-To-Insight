@@ -1,0 +1,5 @@
+.env
+.venv/
+.model-cache/
+.notion-oauth/
+__pycache__/

@@ -1,0 +1,70 @@
+# Voice-to-Insight
+
+**Turn an Arabic, English, or mixed-language note into a task, a social caption, or a summary.**
+
+Record in your browser or type a note. Watch the app show the transcript, classify your intent, and deliver the result. Tasks can go straight to your Notion calendar, with a review step when the title or schedule needs clarification.
+
+![Animated workflow showing Capture, Transcribe, Classify, and Deliver](docs/media/workflow.gif)
+
+## See it in action
+
+![Voice-to-Insight with an Arabic transcript, classification JSON, and a saved task](docs/media/voice-to-insight.png)
+
+<details>
+<summary>See the Notion calendar and a saved task</summary>
+
+![Notion calendar with tasks created by Voice-to-Insight](docs/media/notion-calendar.png)
+
+![An Arabic task in Notion with its scheduled date and time](docs/media/notion-task.png)
+
+</details>
+
+## What you can do
+
+| Say or type | Get back |
+| --- | --- |
+| «ذكّرني أن أرسل العرض للعميل يوم الخميس.» | A clean task title and a due date. If Notion is configured, clear tasks sync automatically. Ambiguous tasks wait for confirmation. |
+| “Write a LinkedIn caption about a lesson I learned from launching our first product.” | A caption for Instagram or LinkedIn. Choose the platform or leave it on Auto-detect. |
+| «لخّص اجتماعنا: the launch moved to Monday، وفريق التصميم سيجهز النسخة النهائية.» | A short overview and key points in the language of the note. |
+
+The interface supports right-to-left text, recording playback, and a microphone-reactive waveform. The saved-task list lasts for the current server session. Entries already written to Notion remain in Notion.
+
+## Run locally
+
+Use Python 3.11 or newer. Clone the repository and open it in PowerShell.
+
+```powershell
+git clone https://github.com/devMo76/Voice-To-Insight.git
+Set-Location Voice-To-Insight
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+Copy-Item .env.example .env
+```
+
+Set `ANTHROPIC_API_KEY` in `.env`, then start the server.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app:app --port 8001
+```
+
+Open [Voice-to-Insight on localhost](http://127.0.0.1:8001/). On macOS or Linux, use `.venv/bin/python` and copy the configuration with `cp .env.example .env`.
+
+Recording requires localhost or HTTPS. Recordings are limited to five minutes and 25 MB. Typed notes accept up to 12,000 characters. Use one server worker so requests share the same in-memory task list.
+
+## Connect a Notion calendar
+
+1. Open a Notion database with a calendar view. From the menu beside **New**, create a database template named **Voice-to-Insight Task**. Leave its date blank. [Notion database templates](https://www.notion.com/help/database-templates)
+2. In `.env`, set `NOTION_DATABASE_LINK` to your database link. If you used another template name, set `NOTION_TEMPLATE_NAME`. Set `NOTION_TEMPLATE_LINK` to the template URL if the connection check cannot locate it by name. The default properties are **Name** and **Date**, and the default timezone is `Asia/Kuala_Lumpur`. Adjust them with `NOTION_TITLE_PROPERTY`, `NOTION_DATE_PROPERTY`, and `NOTION_TIMEZONE`.
+3. Run the connection check and approve access with an account that can edit the database. Restart the server after changing `.env`. [Notion MCP authorization](https://developers.notion.com/guides/mcp/get-started-with-mcp)
+
+```powershell
+.\.venv\Scripts\python.exe notion_mcp.py
+```
+
+A Business or Enterprise workspace owner can alternatively configure `NOTION_MCP_TOKEN`. The connection check reads the target without creating a task.
+
+## How it works
+
+- **Faster Whisper** transcribes audio locally. The multilingual `small` model is downloaded into `.model-cache/` the first time it is needed. [Faster Whisper](https://github.com/SYSTRAN/faster-whisper)
+- **Claude** receives the typed note or the local transcript and returns structured classification and results. Change the default `claude-haiku-5-5` with `ANTHROPIC_MODEL`. [Claude Structured Outputs](https://platform.claude.com/docs/en/build-with-claude/structured-outputs)
+- **FastAPI and vanilla JavaScript** stream each processing stage to the browser. **Notion MCP** creates the calendar entry for approved or unambiguous tasks.
